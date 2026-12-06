@@ -166,7 +166,7 @@ que também passa pela Vercel e chega aqui.
 1. No Render: **New › Blueprint**, com este repositório. O Render lê o `render.yaml` e cria o banco,
    o Keycloak e o grupo de variáveis `caminho-remoto-login`, gerando as senhas sozinho.
 2. O tema das telas de login vem do repositório do front, ramo `main`, na hora do build da imagem.
-   Depois de mudar o tema lá, faça **Manual Deploy** do Keycloak aqui.
+   Depois de mudar o tema lá, faça **Manual Deploy** do Keycloak aqui (um push no front não publica o Keycloak).
 3. O realm (`keycloak/realm-caminho-remoto.json`) só é importado na primeira partida, com os endereços
    de `ENDERECO_DO_SITE` e `ENDERECO_DE_RETORNO_DO_LOGIN`. Depois disso, mudanças no realm são feitas no
    console do Keycloak (`/admin`, usuário `admin`, senha em **Environment** do serviço no Render).
@@ -191,7 +191,12 @@ As variáveis `NEXT_PUBLIC_` entram no site na hora do build: depois de mudar, p
   continua no Keycloak).
 - **O Postgres gratuito do Render vence 30 dias depois de criado** (e é apagado 14 dias depois disso,
   com as contas). Antes do vencimento, troque para um plano pago ou para outro banco Postgres.
-- Com repositório público, o Render não publica sozinho a cada push: use **Manual Deploy** no painel.
+- A API e o Keycloak publicam sozinhos a cada push na `main`. Cada publicação reinicia o serviço, e
+  quem estiver no meio do login nesse momento cai de volta no início (a sessão e o código do login
+  ficam na memória). Para publicar sem push (por exemplo, depois de mudar o tema no front), use
+  **Manual Deploy**.
+- O health check do Render chama `/vagas` a cada poucos segundos e às vezes corta a resposta no meio.
+  Isso aparece no log como aviso `Connection reset by peer` e não é erro da API.
 
 ## Testes
 

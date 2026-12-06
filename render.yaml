@@ -29,6 +29,11 @@ services:
     dockerfilePath: ./keycloak/Dockerfile
     dockerContext: ./keycloak
     healthCheckPath: /realms/caminho-remoto
+    # Só publica de novo quando algo do Keycloak muda. Cada publicação reinicia o Keycloak, e quem
+    # estiver no meio do login perde o código (fica na memória).
+    buildFilter:
+      paths:
+        - keycloak/**
     envVars:
       - key: KC_DB_URL_HOST
         fromDatabase:

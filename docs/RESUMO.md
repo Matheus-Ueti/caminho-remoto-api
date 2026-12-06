@@ -17,9 +17,9 @@ O ciclo do produto: a pessoa vê uma vaga remota, descobre o que estudar, faz o 
 | --- | --- | --- | --- |
 | Front (site) | Next.js 16, React 19, TypeScript | 3000 | `Matheus-Ueti/caminho-remoto` |
 | API (backend) | Java 21, Spring Boot 4.1 | 8080 | `Matheus-Ueti/caminho-remoto-api` |
-| Login | Keycloak 26 (programa pronto) | 8180 | sem repositório próprio (a configuração fica neste repositório) |
+| Login | Keycloak 26 (programa pronto) | 8180 | sem repositório próprio (a configuração e o `keycloak/Dockerfile` ficam neste repositório) |
 
-Publicado desde 06/12/2026, de forma provisória: o site na Vercel (https://caminho-remoto.vercel.app) e a API no Render, no plano gratuito (https://caminho-remoto-api.onrender.com). O Keycloak ainda roda só na máquina de desenvolvimento, então o login não funciona no site publicado.
+Publicado desde 06/12/2026, de forma provisória: o site na Vercel (https://caminho-remoto.vercel.app) e a API no Render, no plano gratuito (https://caminho-remoto-api.onrender.com). Desde a noite do mesmo dia, o login também funciona lá: o Keycloak roda no Render (https://caminho-remoto-keycloak.onrender.com), com um banco Postgres gratuito do Render, criados pelo `render.yaml`. O site chama a API por `/api`, e a Vercel repassa para o Render, porque o cookie da sessão não passa entre `vercel.app` e `onrender.com` (detalhes no README, seção "Hospedagem (Render)").
 
 ## 3. O que a API faz hoje
 
@@ -81,7 +81,9 @@ Na máquina de desenvolvimento, o Java não está no PATH: o Keycloak e a API ro
 - As vagas do Jooble não trazem competências, então a ligação entre vaga e curso ainda não existe de verdade.
 - O programa de afiliados ainda não está na API: hoje ele vive no front, com dados em memória.
 - Não há pagamento real nem saque.
-- No plano gratuito do Render, a API dorme depois de 15 minutos sem visitas e leva cerca de 1 minuto para acordar. Nesse tempo, o site publicado não mostra as vagas.
+- No plano gratuito do Render, a API e o Keycloak dormem depois de 15 minutos sem visitas e levam cerca de 1 minuto para acordar. Nesse tempo, o site publicado não mostra as vagas e o login demora.
+- As sessões de login ficam na memória da API: quando ela dorme ou é publicada de novo, quem estava logado precisa entrar outra vez.
+- O banco do Keycloak é o Postgres gratuito do Render, que vence em 05/01/2027 e é apagado 14 dias depois, com as contas.
 
 ## 7. Decisões em aberto
 
@@ -89,7 +91,7 @@ Na máquina de desenvolvimento, o Java não está no PATH: o Keycloak e a API ro
 - Banco de dados definitivo.
 - Percentuais de comissão, prazo de atribuição e regras de saque.
 - Meio de pagamento e servidor de e-mail.
-- Hospedagem definitiva. Hoje é provisória (API no Render gratuito, site na Vercel). Falta publicar o Keycloak e decidir o que fazer com a API que dorme: o site guardar a última lista de vagas, um acesso automático a cada 10 minutos ou o plano pago do Render.
+- Hospedagem definitiva. Hoje é provisória (API no Render gratuito, site na Vercel). Falta decidir o que fazer com a API e o Keycloak que dormem: o site guardar a última lista de vagas, um acesso automático a cada 10 minutos ou o plano pago do Render.
 - Profissões do MVP e nome final do projeto.
 - Como ligar cada vaga a um curso.
 
@@ -107,4 +109,4 @@ Na máquina de desenvolvimento, o Java não está no PATH: o Keycloak e a API ro
 4. Definir comissão, prazo de atribuição e regras de saque.
 5. Escolher meio de pagamento e a hospedagem definitiva.
 6. Definir como relacionar vagas e cursos.
-7. Publicar o Keycloak, para o login funcionar no site publicado.
+7. Antes de 05/01/2027, trocar o banco do Keycloak (o Postgres gratuito do Render vence).
