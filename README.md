@@ -21,8 +21,11 @@ A API não tem páginas: se você abrir `http://localhost:8080` direto, ela resp
 
 1. **JDK 21** (ex.: Temurin, em adoptium.net). Não precisa instalar o Maven: o projeto usa o `mvnw`.
 2. **Keycloak 26:** baixe o `.zip` em github.com/keycloak/keycloak/releases e extraia numa pasta
-   chamada `keycloak`, ao lado desta pasta (`ProjetoClaudio/keycloak`). Ele roda com o mesmo JDK 21.
-3. **Antivírus com inspeção de HTTPS (ex.: Avast):** se o Maven der erro `PKIX path building failed`,
+   chamada `keycloak`, ao lado desta pasta (`ProjetoClaudio/keycloak`). O guia oficial da 26.8 pede o
+   JDK 25. Testado em 06/12/2026 com o Keycloak 26.8.2 e o JDK 25, que também compila e roda a API.
+3. **Tema de login:** copie a pasta `tema-keycloak/caminho-remoto` do site para `ProjetoClaudio/keycloak/themes/`.
+   O realm já usa esse tema. Sem a pasta, o login funciona, mas com as telas padrão do Keycloak.
+4. **Antivírus com inspeção de HTTPS (ex.: Avast):** se o Maven der erro `PKIX path building failed`,
    rode uma vez `setx MAVEN_OPTS "-Djavax.net.ssl.trustStoreType=Windows-ROOT"` e reabra o terminal.
    Isso faz o Java usar os certificados do Windows.
 
@@ -38,7 +41,10 @@ código dele: só o configuramos pelo arquivo `keycloak/realm-caminho-remoto.jso
   - cadastro aberto, com o e-mail como nome de usuário;
   - telas em português;
   - a API cadastrada como cliente (`caminho-remoto-api`), com PKCE obrigatório;
-  - "esqueci a senha" desligado, porque ainda não há servidor de e-mail configurado.
+  - "esqueci a senha" desligado, porque ainda não há servidor de e-mail configurado;
+  - as telas de login com o tema `caminho-remoto`, do site.
+- O realm só é importado quando ainda não existe. Num Keycloak que já tinha o realm, escolha o tema no
+  console: realm `caminho-remoto` › **Realm settings** › **Themes** › **Login theme**.
 - As contas criadas ficam salvas no Keycloak, mesmo depois de reiniciar.
 - Para ver as contas: entre no console, troque o realm para `caminho-remoto` e abra **Users**.
 
