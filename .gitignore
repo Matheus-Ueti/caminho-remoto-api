@@ -31,3 +31,6 @@ build/
 
 ### VS Code ###
 .vscode/
+
+### Banco H2 desta máquina (fotos de perfil de teste) ###
+dados/
