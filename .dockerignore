@@ -1,0 +1,8 @@
+# Só o pom.xml e o src entram na imagem. O resto fica de fora para o build ser rápido.
+target/
+.git/
+.idea/
+.mvn/
+docs/
+keycloak/
+*.iml
