@@ -1,0 +1,63 @@
+# Plano do Render (Blueprint) para o login no site publicado: o banco e o Keycloak.
+# A API Java já existe no Render (criada pelo painel) e só recebe as variáveis listadas no README,
+# em "Hospedagem (Render)". Todos os segredos são gerados pelo próprio Render: nenhum fica aqui.
+
+databases:
+  # Banco do Keycloak (contas, sessões e o realm). O Postgres gratuito do Render vence 30 dias depois
+  # de criado: antes disso, é preciso trocar de plano ou de banco (veja o README).
+  - name: caminho-remoto-banco
+    plan: free
+    region: virginia
+    databaseName: keycloak
+    user: keycloak
+    # Só os serviços do Render na mesma região se conectam. Nada de fora.
+    ipAllowList: []
+
+envVarGroups:
+  # Compartilhado entre o Keycloak e a API: o segredo que a API usa para falar com o Keycloak.
+  - name: caminho-remoto-login
+    envVars:
+      - key: KEYCLOAK_CLIENT_SECRET
+        generateValue: true
+
+services:
+  - type: web
+    name: caminho-remoto-keycloak
+    runtime: docker
+    plan: free
+    region: virginia
+    dockerfilePath: ./keycloak/Dockerfile
+    dockerContext: ./keycloak
+    healthCheckPath: /realms/caminho-remoto
+    envVars:
+      - key: KC_DB_URL_HOST
+        fromDatabase:
+          name: caminho-remoto-banco
+          property: host
+      - key: KC_DB_URL_PORT
+        fromDatabase:
+          name: caminho-remoto-banco
+          property: port
+      - key: KC_DB_URL_DATABASE
+        fromDatabase:
+          name: caminho-remoto-banco
+          property: database
+      - key: KC_DB_USERNAME
+        fromDatabase:
+          name: caminho-remoto-banco
+          property: user
+      - key: KC_DB_PASSWORD
+        fromDatabase:
+          name: caminho-remoto-banco
+          property: password
+      # Administrador do console do Keycloak. A senha fica só no painel do Render (Environment).
+      - key: KC_BOOTSTRAP_ADMIN_USERNAME
+        value: admin
+      - key: KC_BOOTSTRAP_ADMIN_PASSWORD
+        generateValue: true
+      # Usados pelo realm na primeira partida e pelo link "Voltar para o site" do tema.
+      - key: ENDERECO_DO_SITE
+        value: https://caminho-remoto.vercel.app
+      - key: ENDERECO_DE_RETORNO_DO_LOGIN
+        value: https://caminho-remoto.vercel.app/api/login/oauth2/code/keycloak
+      - fromGroup: caminho-remoto-login

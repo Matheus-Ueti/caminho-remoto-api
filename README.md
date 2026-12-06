@@ -109,6 +109,9 @@ src/main/java/br/com/caminhoremoto/api/
 keycloak/
   realm-caminho-remoto.json         Configuração do Keycloak para este projeto
   iniciar-keycloak.cmd              Sobe o Keycloak na porta 8180
+  Dockerfile                        Imagem do Keycloak para o Render, com o tema e o realm
+  iniciar-no-render.sh              Liga o Keycloak com o endereço e a porta do Render
+render.yaml                         Banco e Keycloak no Render (veja "Hospedagem")
 ```
 
 ## Configurações (`application.properties`)
@@ -116,8 +119,10 @@ keycloak/
 | Propriedade                              | Para quê                                                                         |
 | ---------------------------------------- | -------------------------------------------------------------------------------- |
 | `server.port`                            | Porta da API: a da variável `PORT` (hospedagem) ou a 8080                        |
-| `autenticacao.front.origem`              | Endereço do site: quem pode chamar a API e para onde a pessoa volta              |
-| `keycloak.endereco`                      | Endereço do realm no Keycloak                                                    |
+| `autenticacao.front.origem`              | Endereço do site (variável `ENDERECO_DO_SITE`): quem chama a API e para onde a pessoa volta |
+| `keycloak.endereco`                      | Endereço do realm no Keycloak (variável `KEYCLOAK_ENDERECO`)                     |
+| `...registration.keycloak.redirect-uri`  | Para onde o Keycloak devolve a pessoa (variável `ENDERECO_DE_RETORNO_DO_LOGIN`)  |
+| `server.servlet.session.cookie.secure`   | Cookie da sessão só em HTTPS (variável `COOKIE_SO_EM_HTTPS`, `true` no Render)   |
 | `...registration.keycloak.client-secret` | Segredo da API no Keycloak. Em produção, use a variável `KEYCLOAK_CLIENT_SECRET` |
 | `vagas.intervalo-de-atualizacao`         | De quanto em quanto tempo busca vagas novas (`PT6H` = 6 horas)                   |
 | `jooble.endereco`                        | Endereço da API do Jooble Brasil                                                 |
@@ -127,23 +132,65 @@ keycloak/
 
 ## Hospedagem (Render)
 
-O site publicado na Vercel busca as vagas nesta API, que precisa estar na internet. Ela roda no
-**Render**, no plano gratuito, pelo `Dockerfile` (o Render roda Java por Docker). Por enquanto, só a
-parte das vagas funciona lá: o login continua apontando para o Keycloak desta máquina.
+O site publicado fica na Vercel (`https://caminho-remoto.vercel.app`). Esta API e o Keycloak rodam no
+**Render**, no plano gratuito, por Docker (o Render roda Java por Docker):
+
+| Serviço | Como foi criado | Endereço |
+| --- | --- | --- |
+| API (`Dockerfile`) | pelo painel | `https://caminho-remoto-api.onrender.com` |
+| Keycloak (`keycloak/Dockerfile`) | pelo `render.yaml` | `https://caminho-remoto-keycloak.onrender.com` |
+| Banco do Keycloak (Postgres) | pelo `render.yaml` | só dentro do Render |
+
+**Por que o site chama a API por `/api`:** o site (`vercel.app`) e a API (`onrender.com`) são sites
+diferentes, e o navegador não manda o cookie da sessão (`JSESSIONID`, `SameSite=Lax`) de um para o
+outro nas chamadas do JavaScript. Por isso o navegador fala só com o site, em `/api/...`, e a Vercel
+repassa para a API (o `rewrites` do `next.config.ts` do front). Para o navegador, a sessão é do próprio
+site. O Keycloak devolve a pessoa para `https://caminho-remoto.vercel.app/api/login/oauth2/code/keycloak`,
+que também passa pela Vercel e chega aqui.
+
+### API
 
 1. No Render: **New › Web Service › Public Git Repository**, com o endereço deste repositório no GitHub.
-2. **Language:** Docker. **Branch:** a que tem o `Dockerfile`. **Region:** Virginia (a mesma região da Vercel).
-   **Instance type:** Free.
-3. **Environment Variables:** `JOOBLE_API_KEY` com a chave do Jooble. Não precisa definir a porta.
-4. Depois do deploy, confira `https://<nome-do-serviço>.onrender.com/vagas`: deve devolver a lista.
-5. Na Vercel, defina `NEXT_PUBLIC_API_URL` com esse endereço (sem a barra no fim) e publique de novo:
-   as variáveis `NEXT_PUBLIC_` entram no site na hora do build.
+2. **Language:** Docker. **Branch:** `main`. **Region:** Virginia (a mesma da Vercel). **Instance type:** Free.
+3. **Environment Variables:**
+   - `JOOBLE_API_KEY`: a chave do Jooble.
+   - `ENDERECO_DO_SITE`: `https://caminho-remoto.vercel.app`
+   - `KEYCLOAK_ENDERECO`: `https://caminho-remoto-keycloak.onrender.com/realms/caminho-remoto`
+   - `ENDERECO_DE_RETORNO_DO_LOGIN`: `https://caminho-remoto.vercel.app/api/login/oauth2/code/keycloak`
+   - `COOKIE_SO_EM_HTTPS`: `true`
+   - Em **Environment Groups**, ligue o grupo `caminho-remoto-login` (traz o `KEYCLOAK_CLIENT_SECRET`).
+4. Confira `https://caminho-remoto-api.onrender.com/vagas`: deve devolver a lista.
 
-Cuidados do plano gratuito:
+### Keycloak e banco
 
-- A API dorme depois de 15 minutos sem visitas e leva cerca de 1 minuto para acordar. Nesse tempo, o
-  site mostra que as vagas não carregaram ou que estão sendo atualizadas.
-- Cada vez que acorda, a API busca as vagas no Jooble de novo, porque elas ficam na memória.
+1. No Render: **New › Blueprint**, com este repositório. O Render lê o `render.yaml` e cria o banco,
+   o Keycloak e o grupo de variáveis `caminho-remoto-login`, gerando as senhas sozinho.
+2. O tema das telas de login vem do repositório do front, ramo `main`, na hora do build da imagem.
+   Depois de mudar o tema lá, faça **Manual Deploy** do Keycloak aqui.
+3. O realm (`keycloak/realm-caminho-remoto.json`) só é importado na primeira partida, com os endereços
+   de `ENDERECO_DO_SITE` e `ENDERECO_DE_RETORNO_DO_LOGIN`. Depois disso, mudanças no realm são feitas no
+   console do Keycloak (`/admin`, usuário `admin`, senha em **Environment** do serviço no Render).
+
+### Na Vercel (front)
+
+| Variável | Valor |
+| --- | --- |
+| `API_URL` | `https://caminho-remoto-api.onrender.com` (só o servidor do site usa) |
+| `NEXT_PUBLIC_API_URL` | `/api` |
+| `NEXT_PUBLIC_SITE_URL` | `https://caminho-remoto.vercel.app` |
+| `NEXT_PUBLIC_CONTA_DE_LOGIN_URL` | `https://caminho-remoto-keycloak.onrender.com/realms/caminho-remoto/account` |
+
+As variáveis `NEXT_PUBLIC_` entram no site na hora do build: depois de mudar, publique de novo.
+
+### Cuidados do plano gratuito
+
+- A API e o Keycloak dormem depois de 15 minutos sem visitas. A API leva cerca de 1 minuto para
+  acordar, e o Keycloak também. Nesse tempo, as vagas podem não carregar e o login demora.
+- Cada vez que acorda, a API busca as vagas no Jooble de novo, porque elas ficam na memória. As sessões
+  também ficam na memória: quando a API dorme, quem estava logado precisa entrar de novo (a conta
+  continua no Keycloak).
+- **O Postgres gratuito do Render vence 30 dias depois de criado** (e é apagado 14 dias depois disso,
+  com as contas). Antes do vencimento, troque para um plano pago ou para outro banco Postgres.
 - Com repositório público, o Render não publica sozinho a cada push: use **Manual Deploy** no painel.
 
 ## Testes
