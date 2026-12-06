@@ -1,6 +1,6 @@
 # Caminho Remoto — Resumo do projeto (API)
 
-Atualizado em 06/12/2026. Este arquivo complementa o `README.md` e o `CONTEXTO.md`.
+Atualizado em 06/12/2026, com a foto de perfil. Este arquivo complementa o `README.md` deste repositório e o `docs/contexto-funcional.md` do front, que conta como o site conversa com a API.
 Repositório da API: `Matheus-Ueti/caminho-remoto-api`. Repositório do front: `Matheus-Ueti/caminho-remoto`.
 
 ## 1. O que é
@@ -11,7 +11,7 @@ O público são brasileiros em busca do primeiro emprego ou de recolocação, qu
 
 O ciclo do produto: a pessoa vê uma vaga remota, descobre o que estudar, faz o curso e recebe certificado, e então se candidata à vaga.
 
-## 2. As três peças do sistema
+## 2. As peças do sistema
 
 | Peça | Tecnologia | Porta | Repositório |
 | --- | --- | --- | --- |
@@ -20,7 +20,7 @@ O ciclo do produto: a pessoa vê uma vaga remota, descobre o que estudar, faz o 
 | Login | Keycloak 26 (programa pronto) | 8180 | sem repositório próprio (a configuração e o `keycloak/Dockerfile` ficam neste repositório) |
 | Banco | H2 nesta máquina; Postgres no Render (o mesmo do Keycloak) | — | as tabelas da API ficam neste repositório (`banco/tabelas.sql`) |
 
-Publicado desde 06/12/2026, de forma provisória: o site na Vercel (https://caminho-remoto.vercel.app) e a API no Render, no plano gratuito (https://caminho-remoto-api.onrender.com). Desde a noite do mesmo dia, o login também funciona lá: o Keycloak roda no Render (https://caminho-remoto-keycloak.onrender.com), com um banco Postgres gratuito do Render, criados pelo `render.yaml`. O site chama a API por `/api`, e a Vercel repassa para o Render, porque o cookie da sessão não passa entre `vercel.app` e `onrender.com` (detalhes no README, seção "Hospedagem (Render)").
+Publicado desde 06/12/2026, de forma provisória: o site na Vercel (https://caminho-remoto.vercel.app) e a API no Render, no plano gratuito (https://caminho-remoto-api.onrender.com). Desde a noite do mesmo dia, o login também funciona lá: o Keycloak roda no Render (https://caminho-remoto-keycloak.onrender.com), com um banco Postgres gratuito do Render, criados pelo `render.yaml`. A foto de perfil usa esse mesmo banco, numa área separada (`api`), e com ela a API também passa a ser descrita no `render.yaml`, para receber os dados do banco sem ninguém digitar a senha. O site chama a API por `/api`, e a Vercel repassa para o Render, porque o cookie da sessão não passa entre `vercel.app` e `onrender.com` (detalhes no README, seção "Hospedagem (Render)").
 
 ## 3. O que a API faz hoje
 
@@ -57,11 +57,21 @@ Como funciona:
 | `GET /vagas` | Lista as vagas. Aceita `?busca=` para filtrar pelo título |
 | `GET /vagas/{id}` | Detalhe de uma vaga |
 
+### Rotas de login e da pessoa logada
+
+| Rota | O que faz |
+| --- | --- |
+| `GET /oauth2/authorization/keycloak` | Abre o login do Keycloak (`?cadastro=true` abre o de criar conta) |
+| `GET /auth/eu` | Quem está logado: `id`, `nome` e `email` (401 se ninguém) |
+| `GET /auth/sair` | Encerra a sessão na API e no Keycloak e volta para o site |
+| `GET`, `PUT` e `DELETE /perfil/foto` | A foto de perfil de quem está logado |
+
 ### Segurança
 
 - A rota `/error` foi liberada, para que erros reais não apareçam como "401".
 - O login é feito pelo Keycloak (porta 8180). A configuração dele fica neste repositório, na pasta `keycloak`.
 - Login testado de ponta a ponta com o front novo em 06/12/2026 (Keycloak 26.8.2 e JDK 25): criar conta (`?cadastro=true` vira `prompt=create`), entrar, senha errada, sair (encerra também no Keycloak) e `/auth/eu`. Os tokens ficam na API; o navegador só recebe o cookie `JSESSIONID`.
+- No site publicado, o login foi conferido em 06/12/2026 sem digitar senha: o repasse `/api` da Vercel, o cookie da sessão e o segredo da API no Keycloak. O teste completo, com senha, fica com o dono.
 - O realm já nasce com o tema de login do site (`"loginTheme": "caminho-remoto"`). O tema fica no repositório do front, em `tema-keycloak/`.
 
 ## 4. Configuração
@@ -84,6 +94,8 @@ Como funciona:
    ```
 
 Na máquina de desenvolvimento, o Java não está no PATH: o Keycloak e a API rodam com o JDK 25 em `~/.jdks/openjdk-25`.
+
+O banco da foto de perfil (H2) é criado sozinho na pasta `dados/`. Testes: `./mvnw test` (20 testes), sem precisar do Keycloak, de internet ou de banco instalado.
 
 ## 6. Limitações atuais
 
@@ -108,6 +120,9 @@ Na máquina de desenvolvimento, o Java não está no PATH: o Keycloak e a API ro
 
 ## 8. O que o front espera da API
 
+- O login: "Entrar" leva o navegador para `/oauth2/authorization/keycloak` (com `?cadastro=true` para criar conta) e "Sair" para `/auth/sair`. Depois do login, a API manda a pessoa para `/aluno` do site.
+- O site pergunta quem está logado em `/auth/eu`, do navegador, com o cookie da sessão, e protege a área do aluno no navegador.
+- No site publicado, o navegador chama a API por `/api` (`https://caminho-remoto.vercel.app/api`), e a Vercel repassa para o Render.
 - O front lista as vagas em `/vagas` (20 por página), mostra 6 na Home e usa a busca pelo título.
 - A página da vaga leva o usuário ao anúncio original, em site parceiro.
 - O perfil envia, mostra e apaga a foto por `/perfil/foto`, do navegador, com o cookie da sessão.
@@ -115,11 +130,12 @@ Na máquina de desenvolvimento, o Java não está no PATH: o Keycloak e a API ro
 
 ## 9. Próximos passos sugeridos
 
-1. Decidir onde guardar os dados dos afiliados e como identificá-los.
-2. Levar o programa de afiliados do front para a API.
-3. Escolher o banco de dados definitivo.
-4. Definir comissão, prazo de atribuição e regras de saque.
-5. Escolher meio de pagamento e a hospedagem definitiva.
-6. Definir como relacionar vagas e cursos.
-7. Antes de 05/01/2027, trocar o banco do Keycloak e da API (o Postgres gratuito do Render vence, com as contas e as fotos).
-8. Guardar o resto do perfil (dados pessoais e endereço) no mesmo banco da foto.
+1. Juntar o PR da branch `foto-de-perfil` e conferir, no log do Render, que a API preparou o banco (sem o aviso "Não foi possível preparar o banco de dados").
+2. Decidir onde guardar os dados dos afiliados e como identificá-los.
+3. Levar o programa de afiliados do front para a API.
+4. Escolher o banco de dados definitivo.
+5. Definir comissão, prazo de atribuição e regras de saque.
+6. Escolher meio de pagamento e a hospedagem definitiva.
+7. Definir como relacionar vagas e cursos.
+8. Antes de 05/01/2027, trocar o banco do Keycloak e da API (o Postgres gratuito do Render vence, com as contas e as fotos).
+9. Guardar o resto do perfil (dados pessoais e endereço) no mesmo banco da foto.
