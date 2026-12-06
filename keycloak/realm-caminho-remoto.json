@@ -22,15 +22,15 @@
       "protocol": "openid-connect",
       "publicClient": false,
       "clientAuthenticatorType": "client-secret",
-      "secret": "segredo-somente-para-desenvolvimento",
+      "secret": "${KEYCLOAK_CLIENT_SECRET:segredo-somente-para-desenvolvimento}",
       "standardFlowEnabled": true,
       "directAccessGrantsEnabled": false,
       "implicitFlowEnabled": false,
       "serviceAccountsEnabled": false,
-      "redirectUris": ["http://localhost:8080/login/oauth2/code/keycloak"],
-      "webOrigins": ["http://localhost:8080"],
+      "redirectUris": ["${ENDERECO_DE_RETORNO_DO_LOGIN:http://localhost:8080/login/oauth2/code/keycloak}"],
+      "webOrigins": ["+"],
       "attributes": {
-        "post.logout.redirect.uris": "http://localhost:3000/*",
+        "post.logout.redirect.uris": "${ENDERECO_DO_SITE:http://localhost:3000}/*",
         "pkce.code.challenge.method": "S256"
       }
     }
