@@ -11,7 +11,7 @@ Backend do Caminho Remoto, em Java 21 e Spring Boot 4. Cuida de duas coisas:
 | -------- | ----- | ------------------------------------- | ------------------------------- |
 | Keycloak | 8180  | `../keycloak` (fora dos repositórios) | `keycloak\iniciar-keycloak.cmd` |
 | API      | 8080  | esta pasta                            | `./mvnw spring-boot:run`        |
-| Site     | 3000  | `../CaminhoRemoto`                    | `npm run dev`                   |
+| Site     | 3000  | `../projetosClaudio/caminho-remoto`   | `npm run dev`                   |
 
 Suba nessa ordem, cada um num terminal. Depois abra **http://localhost:3000**.
 Com o antivírus Avast, suba a API com o comando da seção [Vagas](#vagas-jooble), senão a busca de vagas falha.
