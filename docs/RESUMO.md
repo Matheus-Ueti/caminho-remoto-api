@@ -18,6 +18,7 @@ O ciclo do produto: a pessoa vê uma vaga remota, descobre o que estudar, faz o 
 | Front (site) | Next.js 16, React 19, TypeScript | 3000 | `Matheus-Ueti/caminho-remoto` |
 | API (backend) | Java 21, Spring Boot 4.1 | 8080 | `Matheus-Ueti/caminho-remoto-api` |
 | Login | Keycloak 26 (programa pronto) | 8180 | sem repositório próprio (a configuração e o `keycloak/Dockerfile` ficam neste repositório) |
+| Banco | H2 nesta máquina; Postgres no Render (o mesmo do Keycloak) | — | as tabelas da API ficam neste repositório (`banco/tabelas.sql`) |
 
 Publicado desde 06/12/2026, de forma provisória: o site na Vercel (https://caminho-remoto.vercel.app) e a API no Render, no plano gratuito (https://caminho-remoto-api.onrender.com). Desde a noite do mesmo dia, o login também funciona lá: o Keycloak roda no Render (https://caminho-remoto-keycloak.onrender.com), com um banco Postgres gratuito do Render, criados pelo `render.yaml`. O site chama a API por `/api`, e a Vercel repassa para o Render, porque o cookie da sessão não passa entre `vercel.app` e `onrender.com` (detalhes no README, seção "Hospedagem (Render)").
 
@@ -41,6 +42,14 @@ Como funciona:
 - Se o Jooble falhar, mantém as vagas anteriores.
 - Vaga sem empresa aparece como "Empresa não informada".
 
+### Foto de perfil (06/12/2026)
+
+- `GET`, `PUT` e `DELETE /perfil/foto`, só para quem está logado. A foto é de quem está na sessão: não há id no endereço.
+- Fica no banco, na tabela `api.foto_de_perfil` (uma por pessoa, ligada ao `id` do Keycloak).
+- Aceita JPG ou PNG de até 2 MB, conferido pelos primeiros bytes. O site reduz a foto antes de enviar (640 px, cerca de 100 KB).
+- Nesta máquina e nos testes, o banco é o H2 (sem instalar nada). No Render, é o Postgres que já existia para o Keycloak, numa área separada (`api`), escolhido pelo dono.
+- Se o banco estiver fora do ar, a API sobe do mesmo jeito: as vagas continuam e só a foto falha.
+
 ### Rotas públicas
 
 | Rota | O que faz |
@@ -59,6 +68,7 @@ Como funciona:
 
 - A chave do Jooble fica na variável de ambiente `JOOBLE_API_KEY`. Ela não vai para o GitHub.
 - Com o antivírus Avast, a API precisa subir com a opção `-Djavax.net.ssl.trustStoreType=Windows-ROOT`.
+- O banco: nesta máquina, um H2 na pasta `dados/` (fora do Git). No Render, o perfil `postgres` e as variáveis `BANCO_*`, trazidas do banco pelo `render.yaml`, sem ninguém digitar a senha.
 - A porta vem da variável `PORT` (padrão 8080). No Render, a chave do Jooble fica nas variáveis do serviço, e o `Dockerfile` monta a imagem (passo a passo no README, seção "Hospedagem").
 
 ## 5. Como rodar
@@ -83,12 +93,13 @@ Na máquina de desenvolvimento, o Java não está no PATH: o Keycloak e a API ro
 - Não há pagamento real nem saque.
 - No plano gratuito do Render, a API e o Keycloak dormem depois de 15 minutos sem visitas e levam cerca de 1 minuto para acordar. Nesse tempo, o site publicado não mostra as vagas e o login demora.
 - As sessões de login ficam na memória da API: quando ela dorme ou é publicada de novo, quem estava logado precisa entrar outra vez.
-- O banco do Keycloak é o Postgres gratuito do Render, que vence em 05/01/2027 e é apagado 14 dias depois, com as contas.
+- O banco do Keycloak e da API é o Postgres gratuito do Render, que vence em 05/01/2027 e é apagado 14 dias depois, com as contas e as fotos de perfil.
+- A foto de perfil ainda não foi testada com um Postgres de verdade (só com o H2): o primeiro teste é o do Render, depois do merge.
 
 ## 7. Decisões em aberto
 
-- Afiliados na API (próximo passo): onde guardar os dados (memória ou banco H2) e como reconhecer o afiliado (login do Keycloak ou cookie).
-- Banco de dados definitivo.
+- Afiliados na API (próximo passo): onde guardar os dados (agora já existe um banco, o mesmo da foto de perfil) e como reconhecer o afiliado (login do Keycloak ou cookie).
+- Banco de dados definitivo. Por enquanto, a foto de perfil fica no Postgres gratuito do Render, o mesmo do Keycloak.
 - Percentuais de comissão, prazo de atribuição e regras de saque.
 - Meio de pagamento e servidor de e-mail.
 - Hospedagem definitiva. Hoje é provisória (API no Render gratuito, site na Vercel). Falta decidir o que fazer com a API e o Keycloak que dormem: o site guardar a última lista de vagas, um acesso automático a cada 10 minutos ou o plano pago do Render.
@@ -99,6 +110,7 @@ Na máquina de desenvolvimento, o Java não está no PATH: o Keycloak e a API ro
 
 - O front lista as vagas em `/vagas` (20 por página), mostra 6 na Home e usa a busca pelo título.
 - A página da vaga leva o usuário ao anúncio original, em site parceiro.
+- O perfil envia, mostra e apaga a foto por `/perfil/foto`, do navegador, com o cookie da sessão.
 - Regras de conteúdo do projeto: textos em português do Brasil, linguagem simples e nada que prometa emprego, salário, aprovação ou ganho financeiro.
 
 ## 9. Próximos passos sugeridos
@@ -109,4 +121,5 @@ Na máquina de desenvolvimento, o Java não está no PATH: o Keycloak e a API ro
 4. Definir comissão, prazo de atribuição e regras de saque.
 5. Escolher meio de pagamento e a hospedagem definitiva.
 6. Definir como relacionar vagas e cursos.
-7. Antes de 05/01/2027, trocar o banco do Keycloak (o Postgres gratuito do Render vence).
+7. Antes de 05/01/2027, trocar o banco do Keycloak e da API (o Postgres gratuito do Render vence, com as contas e as fotos).
+8. Guardar o resto do perfil (dados pessoais e endereço) no mesmo banco da foto.

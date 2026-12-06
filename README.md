@@ -1,9 +1,10 @@
 # Caminho Remoto API
 
-Backend do Caminho Remoto, em Java 21 e Spring Boot 4. Cuida de duas coisas:
+Backend do Caminho Remoto, em Java 21 e Spring Boot 4. Cuida de três coisas:
 
 - **Autenticação:** feita pelo **Keycloak** (um servidor de login pronto). A API faz a ponte entre o site e o Keycloak.
 - **Vagas home office:** busca vagas do Brasil no **Jooble** e entrega ao site.
+- **Foto de perfil:** guarda a foto de cada pessoa num banco de dados (H2 nesta máquina, Postgres no Render).
 
 ## O que precisa estar rodando
 
@@ -67,8 +68,12 @@ Os tokens do Keycloak ficam só na API e nunca chegam ao navegador.
 | GET    | `/auth/sair`                     | Encerra o login na API e no Keycloak e volta para o site                  |
 | GET    | `/vagas`                         | Lista as vagas, sem precisar de login (`?busca=texto` filtra pelo título) |
 | GET    | `/vagas/{id}`                    | Devolve uma vaga (404 se não existe)                                      |
+| GET    | `/perfil/foto`                   | A foto de quem está logado (404 se ainda não tem)                         |
+| PUT    | `/perfil/foto`                   | Guarda a foto enviada no corpo (JPG ou PNG, até 2 MB) no lugar da anterior |
+| DELETE | `/perfil/foto`                   | Apaga a foto de quem está logado                                          |
 
-As duas primeiras e a de sair são criadas pelo Spring Security; só `/auth/eu` está no nosso controller.
+A de entrar e a de sair são criadas pelo Spring Security. As outras estão nos nossos controllers.
+As de `/perfil/foto` precisam de login (401 para quem não está logado).
 
 ## Vagas (Jooble)
 
@@ -90,6 +95,20 @@ Como configurar:
 - **Avast:** se o log mostrar `PKIX path building failed`, suba a API assim:
   `./mvnw spring-boot:run -Dspring-boot.run.jvmArguments="-Djavax.net.ssl.trustStoreType=Windows-ROOT"`
 
+## Foto de perfil (banco de dados)
+
+- **Nesta máquina:** um banco **H2** guardado na pasta `dados/` (fora do Git), criado sozinho ao subir a API.
+  Não precisa instalar nada.
+- **Nos testes:** um H2 só na memória (`src/test/resources/config/application.properties`).
+- **No Render:** o **Postgres** do Render, o mesmo banco do Keycloak, com o perfil `postgres` do Spring
+  (`application-postgres.properties`) e as variáveis `BANCO_*`, que o `render.yaml` traz do próprio banco.
+  As tabelas da API ficam numa área separada (o schema `api`), longe das tabelas do Keycloak.
+- **Tabelas:** `src/main/resources/banco/tabelas.sql`, rodado pela `PreparacaoDoBanco` a cada partida (só cria o
+  que falta). Se o banco estiver fora do ar, a API sobe do mesmo jeito: as vagas funcionam e só a foto falha.
+- **A foto:** uma por pessoa, ligada ao `id` do Keycloak (o mesmo de `/auth/eu`), que vem da sessão e nunca
+  do endereço. A API aceita JPG ou PNG de até 2 MB e confere o formato pelos primeiros bytes do arquivo.
+  O site reduz a foto antes de enviar (640 px, JPG, cerca de 100 KB).
+
 ## Estrutura
 
 ```
@@ -98,6 +117,7 @@ src/main/java/br/com/caminhoremoto/api/
     SegurancaConfig.java            Regras de segurança, login com Keycloak, sair e CORS
     ResolvedorDoPedidoDeLogin.java  Liga o PKCE e a opção "?cadastro=true"
     SaidaDoKeycloak.java            Ao sair, encerra o login também no Keycloak
+    PreparacaoDoBanco.java          Cria as tabelas ao subir, sem derrubar a API se o banco cair
   autenticacao/
     AutenticacaoController.java     Rota /auth/eu
     dto/UsuarioResponse.java        O que a API devolve sobre quem está logado
@@ -106,12 +126,20 @@ src/main/java/br/com/caminhoremoto/api/
     CatalogoDeVagas.java            Guarda as vagas na memória e atualiza a cada 6 horas
     Vaga.java                       Formato da vaga devolvida ao site
     jooble/ClienteJooble.java       Busca as vagas no Jooble Brasil
+  perfil/
+    FotoDePerfilController.java     Rotas /perfil/foto (buscar, guardar e apagar)
+    FotosDePerfil.java              Lê e grava a foto na tabela api.foto_de_perfil
+    FotoDePerfil.java               O tipo (JPG ou PNG) e os bytes da foto
+src/main/resources/
+  application.properties            Configurações (banco H2 nesta máquina)
+  application-postgres.properties   Banco Postgres do Render (perfil "postgres")
+  banco/tabelas.sql                 Tabelas da API
 keycloak/
   realm-caminho-remoto.json         Configuração do Keycloak para este projeto
   iniciar-keycloak.cmd              Sobe o Keycloak na porta 8180
   Dockerfile                        Imagem do Keycloak para o Render, com o tema e o realm
   iniciar-no-render.sh              Liga o Keycloak com o endereço e a porta do Render
-render.yaml                         Banco e Keycloak no Render (veja "Hospedagem")
+render.yaml                         Banco, Keycloak e API no Render (veja "Hospedagem")
 ```
 
 ## Configurações (`application.properties`)
@@ -129,6 +157,8 @@ render.yaml                         Banco e Keycloak no Render (veja "Hospedagem
 | `jooble.chave`                           | Chave do Jooble, lida da variável `JOOBLE_API_KEY`                               |
 | `jooble.palavras-chave`                  | Palavras buscadas, separadas por vírgula                                         |
 | `jooble.paginas`                         | Páginas buscadas por palavra-chave (30 vagas cada)                               |
+| `spring.datasource.*`                    | Banco da foto de perfil: H2 em `dados/` nesta máquina; no Render, o Postgres (perfil `postgres`, variáveis `BANCO_*`) |
+| `spring.datasource.hikari.*`             | No máximo 3 conexões (o banco é dividido com o Keycloak) e 5 s de espera         |
 
 ## Hospedagem (Render)
 
@@ -137,9 +167,9 @@ O site publicado fica na Vercel (`https://caminho-remoto.vercel.app`). Esta API 
 
 | Serviço | Como foi criado | Endereço |
 | --- | --- | --- |
-| API (`Dockerfile`) | pelo painel | `https://caminho-remoto-api.onrender.com` |
+| API (`Dockerfile`) | pelo painel e, desde 06/12/2026, descrita no `render.yaml` | `https://caminho-remoto-api.onrender.com` |
 | Keycloak (`keycloak/Dockerfile`) | pelo `render.yaml` | `https://caminho-remoto-keycloak.onrender.com` |
-| Banco do Keycloak (Postgres) | pelo `render.yaml` | só dentro do Render |
+| Banco do Keycloak e da API (Postgres) | pelo `render.yaml` | só dentro do Render |
 
 **Por que o site chama a API por `/api`:** o site (`vercel.app`) e a API (`onrender.com`) são sites
 diferentes, e o navegador não manda o cookie da sessão (`JSESSIONID`, `SameSite=Lax`) de um para o
@@ -150,6 +180,12 @@ que também passa pela Vercel e chega aqui.
 
 ### API
 
+A API foi criada pelo painel, com os passos abaixo. Para receber a senha do banco sem ninguém digitá-la, ela
+passou a ser descrita também no `render.yaml`: o Render aplica o Blueprint a um serviço que já existe quando
+o nome é o mesmo. Por isso o `render.yaml` repete as configurações do painel (se alguma faltar, o Render usa
+o valor padrão). Num Render novo, o Blueprint cria a API junto com o resto, e só falta preencher a
+`JOOBLE_API_KEY` no painel.
+
 1. No Render: **New › Web Service › Public Git Repository**, com o endereço deste repositório no GitHub.
 2. **Language:** Docker. **Branch:** `main`. **Region:** Virginia (a mesma da Vercel). **Instance type:** Free.
 3. **Environment Variables:**
@@ -159,6 +195,8 @@ que também passa pela Vercel e chega aqui.
    - `ENDERECO_DE_RETORNO_DO_LOGIN`: `https://caminho-remoto.vercel.app/api/login/oauth2/code/keycloak`
    - `COOKIE_SO_EM_HTTPS`: `true`
    - Em **Environment Groups**, ligue o grupo `caminho-remoto-login` (traz o `KEYCLOAK_CLIENT_SECRET`).
+   - `SPRING_PROFILES_ACTIVE` (`postgres`) e `BANCO_HOST`, `BANCO_PORTA`, `BANCO_NOME`, `BANCO_USUARIO` e
+     `BANCO_SENHA` vêm do `render.yaml` (os dados do banco, pelo `fromDatabase`).
 4. Confira `https://caminho-remoto-api.onrender.com/vagas`: deve devolver a lista.
 
 ### Keycloak e banco
@@ -169,7 +207,8 @@ que também passa pela Vercel e chega aqui.
    Depois de mudar o tema lá, faça **Manual Deploy** do Keycloak aqui (um push no front não publica o Keycloak).
 3. O realm (`keycloak/realm-caminho-remoto.json`) só é importado na primeira partida, com os endereços
    de `ENDERECO_DO_SITE` e `ENDERECO_DE_RETORNO_DO_LOGIN`. Depois disso, mudanças no realm são feitas no
-   console do Keycloak (`/admin`, usuário `admin`, senha em **Environment** do serviço no Render).
+   console do Keycloak (`/admin`, usuário `admin`, senha na variável `KC_BOOTSTRAP_ADMIN_PASSWORD`, em
+   **Environment** do serviço no Render: não é `admin`, que é só a senha desta máquina).
 
 ### Na Vercel (front)
 
@@ -190,7 +229,8 @@ As variáveis `NEXT_PUBLIC_` entram no site na hora do build: depois de mudar, p
   também ficam na memória: quando a API dorme, quem estava logado precisa entrar de novo (a conta
   continua no Keycloak).
 - **O Postgres gratuito do Render vence 30 dias depois de criado** (e é apagado 14 dias depois disso,
-  com as contas). Antes do vencimento, troque para um plano pago ou para outro banco Postgres.
+  com as contas e as fotos de perfil). Antes do vencimento, troque para um plano pago ou para outro banco
+  Postgres. Se o banco sumir, a API continua subindo e mostrando as vagas; só a foto deixa de funcionar.
 - A API e o Keycloak publicam sozinhos a cada push na `main`. Cada publicação reinicia o serviço, e
   quem estiver no meio do login nesse momento cai de volta no início (a sessão e o código do login
   ficam na memória). Para publicar sem push (por exemplo, depois de mudar o tema no front), use
@@ -204,6 +244,8 @@ As variáveis `NEXT_PUBLIC_` entram no site na hora do build: depois de mudar, p
 ./mvnw test
 ```
 
-Os testes não precisam do Keycloak nem de internet: eles simulam a pessoa logada e trocam o Jooble por um falso.
+Os testes não precisam do Keycloak, de internet nem de banco instalado: eles simulam a pessoa logada, trocam o
+Jooble por um falso e usam um H2 na memória.
 
-**Decisão em aberto:** o banco de dados definitivo. Hoje as vagas ficam na memória e as contas ficam no Keycloak.
+**Decisão em aberto:** o banco de dados definitivo. Hoje as vagas ficam na memória, as contas no Keycloak e as
+fotos de perfil no Postgres gratuito do Render (o mesmo do Keycloak).

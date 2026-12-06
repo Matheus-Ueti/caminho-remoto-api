@@ -1,10 +1,11 @@
-# Plano do Render (Blueprint) para o login no site publicado: o banco e o Keycloak.
-# A API Java já existe no Render (criada pelo painel) e só recebe as variáveis listadas no README,
-# em "Hospedagem (Render)". Todos os segredos são gerados pelo próprio Render: nenhum fica aqui.
+# Plano do Render (Blueprint) do site publicado: o banco, o Keycloak e a API Java.
+# Todos os segredos são gerados pelo próprio Render ou vêm do banco: nenhum fica aqui.
+# Detalhes no README, em "Hospedagem (Render)".
 
 databases:
-  # Banco do Keycloak (contas, sessões e o realm). O Postgres gratuito do Render vence 30 dias depois
-  # de criado: antes disso, é preciso trocar de plano ou de banco (veja o README).
+  # Banco do Keycloak (contas, sessões e o realm) e da API (fotos de perfil, na área "api").
+  # O Postgres gratuito do Render vence 30 dias depois de criado: antes disso, é preciso trocar
+  # de plano ou de banco (veja o README).
   - name: caminho-remoto-banco
     plan: free
     region: virginia
@@ -65,4 +66,53 @@ services:
         value: https://caminho-remoto.vercel.app
       - key: ENDERECO_DE_RETORNO_DO_LOGIN
         value: https://caminho-remoto.vercel.app/api/login/oauth2/code/keycloak
+      - fromGroup: caminho-remoto-login
+
+  # A API Java. Foi criada pelo painel e passou a ser descrita aqui para receber os dados do banco
+  # direto do Render (fromDatabase), sem ninguém digitar a senha. As configurações repetem as do
+  # painel: se alguma faltar aqui, o Render troca pelo valor padrão.
+  - type: web
+    name: caminho-remoto-api
+    runtime: docker
+    plan: free
+    region: virginia
+    branch: main
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /vagas
+    envVars:
+      # Liga o application-postgres.properties: o banco deixa de ser o H2 de desenvolvimento.
+      - key: SPRING_PROFILES_ACTIVE
+        value: postgres
+      - key: BANCO_HOST
+        fromDatabase:
+          name: caminho-remoto-banco
+          property: host
+      - key: BANCO_PORTA
+        fromDatabase:
+          name: caminho-remoto-banco
+          property: port
+      - key: BANCO_NOME
+        fromDatabase:
+          name: caminho-remoto-banco
+          property: database
+      - key: BANCO_USUARIO
+        fromDatabase:
+          name: caminho-remoto-banco
+          property: user
+      - key: BANCO_SENHA
+        fromDatabase:
+          name: caminho-remoto-banco
+          property: password
+      - key: ENDERECO_DO_SITE
+        value: https://caminho-remoto.vercel.app
+      - key: KEYCLOAK_ENDERECO
+        value: https://caminho-remoto-keycloak.onrender.com/realms/caminho-remoto
+      - key: ENDERECO_DE_RETORNO_DO_LOGIN
+        value: https://caminho-remoto.vercel.app/api/login/oauth2/code/keycloak
+      - key: COOKIE_SO_EM_HTTPS
+        value: "true"
+      # A chave do Jooble fica só no painel do Render (Environment). sync: false mantém a que já está lá.
+      - key: JOOBLE_API_KEY
+        sync: false
       - fromGroup: caminho-remoto-login
