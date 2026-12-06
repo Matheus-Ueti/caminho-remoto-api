@@ -26,8 +26,11 @@ COPY realm-caminho-remoto.json /opt/keycloak/data/import/
 COPY iniciar-no-render.sh /opt/keycloak/iniciar-no-render.sh
 
 # HTTP por dentro: o Render recebe o HTTPS e repassa, avisando o endereço original nos cabeçalhos X-Forwarded.
+# KC_CACHE=local também na hora de rodar: sem ele, o Keycloak liga o modo cluster (portas 7800 e 57800),
+# que gasta memória e não serve para um contêiner só.
 ENV KC_HTTP_ENABLED=true \
-    KC_PROXY_HEADERS=xforwarded
+    KC_PROXY_HEADERS=xforwarded \
+    KC_CACHE=local
 # Memória: o plano gratuito tem 512 MB. Medido com estas opções, o Keycloak ficou perto de 430 MB.
 ENV JAVA_OPTS="-XX:ActiveProcessorCount=1 -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -XX:MaxMetaspaceSize=160m -XX:ReservedCodeCacheSize=48m -Xss256k -XX:MaxDirectMemorySize=32m -XX:+ExitOnOutOfMemoryError -Dfile.encoding=UTF-8 -Djava.security.egd=file:/dev/urandom" \
     JAVA_OPTS_KC_HEAP="-Xms48m -Xmx192m"
