@@ -13,6 +13,7 @@
   "internationalizationEnabled": true,
   "supportedLocales": ["pt-BR"],
   "defaultLocale": "pt-BR",
+  "loginTheme": "caminho-remoto",
   "clients": [
     {
       "clientId": "caminho-remoto-api",

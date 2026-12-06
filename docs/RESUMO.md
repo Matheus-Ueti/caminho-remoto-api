@@ -1,6 +1,6 @@
 # Caminho Remoto — Resumo do projeto (API)
 
-Atualizado em 27/11/2026. Este arquivo complementa o `README.md` e o `CONTEXTO.md`.
+Atualizado em 06/12/2026. Este arquivo complementa o `README.md` e o `CONTEXTO.md`.
 Repositório da API: `Matheus-Ueti/caminho-remoto-api`. Repositório do front: `Matheus-Ueti/caminho-remoto`.
 
 ## 1. O que é
@@ -18,6 +18,8 @@ O ciclo do produto: a pessoa vê uma vaga remota, descobre o que estudar, faz o 
 | Front (site) | Next.js 16, React 19, TypeScript | 3000 | `Matheus-Ueti/caminho-remoto` |
 | API (backend) | Java 21, Spring Boot 4.1 | 8080 | `Matheus-Ueti/caminho-remoto-api` |
 | Login | Keycloak 26 (programa pronto) | 8180 | sem repositório próprio (a configuração fica neste repositório) |
+
+Publicado desde 06/12/2026, de forma provisória: o site na Vercel (https://caminho-remoto.vercel.app) e a API no Render, no plano gratuito (https://caminho-remoto-api.onrender.com). O Keycloak ainda roda só na máquina de desenvolvimento, então o login não funciona no site publicado.
 
 ## 3. O que a API faz hoje
 
@@ -50,23 +52,28 @@ Como funciona:
 
 - A rota `/error` foi liberada, para que erros reais não apareçam como "401".
 - O login é feito pelo Keycloak (porta 8180). A configuração dele fica neste repositório, na pasta `keycloak`.
+- Login testado de ponta a ponta com o front novo em 06/12/2026 (Keycloak 26.8.2 e JDK 25): criar conta (`?cadastro=true` vira `prompt=create`), entrar, senha errada, sair (encerra também no Keycloak) e `/auth/eu`. Os tokens ficam na API; o navegador só recebe o cookie `JSESSIONID`.
+- O realm já nasce com o tema de login do site (`"loginTheme": "caminho-remoto"`). O tema fica no repositório do front, em `tema-keycloak/`.
 
 ## 4. Configuração
 
 - A chave do Jooble fica na variável de ambiente `JOOBLE_API_KEY`. Ela não vai para o GitHub.
 - Com o antivírus Avast, a API precisa subir com a opção `-Djavax.net.ssl.trustStoreType=Windows-ROOT`.
+- A porta vem da variável `PORT` (padrão 8080). No Render, a chave do Jooble fica nas variáveis do serviço, e o `Dockerfile` monta a imagem (passo a passo no README, seção "Hospedagem").
 
 ## 5. Como rodar
 
-1. `CaminhoRemotoAPI\keycloak\iniciar-keycloak.cmd` (porta 8180).
+1. `keycloak\iniciar-keycloak.cmd`, nesta pasta (porta 8180). O Keycloak fica extraído em `ProjetoClaudio/keycloak`.
 2. Na pasta da API (porta 8080):
    ```
    ./mvnw spring-boot:run -Dspring-boot.run.jvmArguments="-Djavax.net.ssl.trustStoreType=Windows-ROOT"
    ```
-3. Na pasta do front (porta 3000):
+3. Na pasta do front, `../projetosClaudio/caminho-remoto` (porta 3000):
    ```
    npm run dev
    ```
+
+Na máquina de desenvolvimento, o Java não está no PATH: o Keycloak e a API rodam com o JDK 25 em `~/.jdks/openjdk-25`.
 
 ## 6. Limitações atuais
 
@@ -74,13 +81,15 @@ Como funciona:
 - As vagas do Jooble não trazem competências, então a ligação entre vaga e curso ainda não existe de verdade.
 - O programa de afiliados ainda não está na API: hoje ele vive no front, com dados em memória.
 - Não há pagamento real nem saque.
+- No plano gratuito do Render, a API dorme depois de 15 minutos sem visitas e leva cerca de 1 minuto para acordar. Nesse tempo, o site publicado não mostra as vagas.
 
 ## 7. Decisões em aberto
 
 - Afiliados na API (próximo passo): onde guardar os dados (memória ou banco H2) e como reconhecer o afiliado (login do Keycloak ou cookie).
 - Banco de dados definitivo.
 - Percentuais de comissão, prazo de atribuição e regras de saque.
-- Meio de pagamento, hospedagem e servidor de e-mail.
+- Meio de pagamento e servidor de e-mail.
+- Hospedagem definitiva. Hoje é provisória (API no Render gratuito, site na Vercel). Falta publicar o Keycloak e decidir o que fazer com a API que dorme: o site guardar a última lista de vagas, um acesso automático a cada 10 minutos ou o plano pago do Render.
 - Profissões do MVP e nome final do projeto.
 - Como ligar cada vaga a um curso.
 
@@ -96,5 +105,6 @@ Como funciona:
 2. Levar o programa de afiliados do front para a API.
 3. Escolher o banco de dados definitivo.
 4. Definir comissão, prazo de atribuição e regras de saque.
-5. Escolher meio de pagamento e hospedagem.
+5. Escolher meio de pagamento e a hospedagem definitiva.
 6. Definir como relacionar vagas e cursos.
+7. Publicar o Keycloak, para o login funcionar no site publicado.

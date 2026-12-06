@@ -11,7 +11,7 @@ Backend do Caminho Remoto, em Java 21 e Spring Boot 4. Cuida de duas coisas:
 | -------- | ----- | ------------------------------------- | ------------------------------- |
 | Keycloak | 8180  | `../keycloak` (fora dos repositórios) | `keycloak\iniciar-keycloak.cmd` |
 | API      | 8080  | esta pasta                            | `./mvnw spring-boot:run`        |
-| Site     | 3000  | `../CaminhoRemoto`                    | `npm run dev`                   |
+| Site     | 3000  | `../projetosClaudio/caminho-remoto`   | `npm run dev`                   |
 
 Suba nessa ordem, cada um num terminal. Depois abra **http://localhost:3000**.
 Com o antivírus Avast, suba a API com o comando da seção [Vagas](#vagas-jooble), senão a busca de vagas falha.
@@ -21,8 +21,11 @@ A API não tem páginas: se você abrir `http://localhost:8080` direto, ela resp
 
 1. **JDK 21** (ex.: Temurin, em adoptium.net). Não precisa instalar o Maven: o projeto usa o `mvnw`.
 2. **Keycloak 26:** baixe o `.zip` em github.com/keycloak/keycloak/releases e extraia numa pasta
-   chamada `keycloak`, ao lado desta pasta (`ProjetoClaudio/keycloak`). Ele roda com o mesmo JDK 21.
-3. **Antivírus com inspeção de HTTPS (ex.: Avast):** se o Maven der erro `PKIX path building failed`,
+   chamada `keycloak`, ao lado desta pasta (`ProjetoClaudio/keycloak`). O guia oficial da 26.8 pede o
+   JDK 25. Testado em 06/12/2026 com o Keycloak 26.8.2 e o JDK 25, que também compila e roda a API.
+3. **Tema de login:** copie a pasta `tema-keycloak/caminho-remoto` do site para `ProjetoClaudio/keycloak/themes/`.
+   O realm já usa esse tema. Sem a pasta, o login funciona, mas com as telas padrão do Keycloak.
+4. **Antivírus com inspeção de HTTPS (ex.: Avast):** se o Maven der erro `PKIX path building failed`,
    rode uma vez `setx MAVEN_OPTS "-Djavax.net.ssl.trustStoreType=Windows-ROOT"` e reabra o terminal.
    Isso faz o Java usar os certificados do Windows.
 
@@ -38,7 +41,10 @@ código dele: só o configuramos pelo arquivo `keycloak/realm-caminho-remoto.jso
   - cadastro aberto, com o e-mail como nome de usuário;
   - telas em português;
   - a API cadastrada como cliente (`caminho-remoto-api`), com PKCE obrigatório;
-  - "esqueci a senha" desligado, porque ainda não há servidor de e-mail configurado.
+  - "esqueci a senha" desligado, porque ainda não há servidor de e-mail configurado;
+  - as telas de login com o tema `caminho-remoto`, do site.
+- O realm só é importado quando ainda não existe. Num Keycloak que já tinha o realm, escolha o tema no
+  console: realm `caminho-remoto` › **Realm settings** › **Themes** › **Login theme**.
 - As contas criadas ficam salvas no Keycloak, mesmo depois de reiniciar.
 - Para ver as contas: entre no console, troque o realm para `caminho-remoto` e abra **Users**.
 
@@ -109,6 +115,7 @@ keycloak/
 
 | Propriedade                              | Para quê                                                                         |
 | ---------------------------------------- | -------------------------------------------------------------------------------- |
+| `server.port`                            | Porta da API: a da variável `PORT` (hospedagem) ou a 8080                        |
 | `autenticacao.front.origem`              | Endereço do site: quem pode chamar a API e para onde a pessoa volta              |
 | `keycloak.endereco`                      | Endereço do realm no Keycloak                                                    |
 | `...registration.keycloak.client-secret` | Segredo da API no Keycloak. Em produção, use a variável `KEYCLOAK_CLIENT_SECRET` |
@@ -117,6 +124,27 @@ keycloak/
 | `jooble.chave`                           | Chave do Jooble, lida da variável `JOOBLE_API_KEY`                               |
 | `jooble.palavras-chave`                  | Palavras buscadas, separadas por vírgula                                         |
 | `jooble.paginas`                         | Páginas buscadas por palavra-chave (30 vagas cada)                               |
+
+## Hospedagem (Render)
+
+O site publicado na Vercel busca as vagas nesta API, que precisa estar na internet. Ela roda no
+**Render**, no plano gratuito, pelo `Dockerfile` (o Render roda Java por Docker). Por enquanto, só a
+parte das vagas funciona lá: o login continua apontando para o Keycloak desta máquina.
+
+1. No Render: **New › Web Service › Public Git Repository**, com o endereço deste repositório no GitHub.
+2. **Language:** Docker. **Branch:** a que tem o `Dockerfile`. **Region:** Virginia (a mesma região da Vercel).
+   **Instance type:** Free.
+3. **Environment Variables:** `JOOBLE_API_KEY` com a chave do Jooble. Não precisa definir a porta.
+4. Depois do deploy, confira `https://<nome-do-serviço>.onrender.com/vagas`: deve devolver a lista.
+5. Na Vercel, defina `NEXT_PUBLIC_API_URL` com esse endereço (sem a barra no fim) e publique de novo:
+   as variáveis `NEXT_PUBLIC_` entram no site na hora do build.
+
+Cuidados do plano gratuito:
+
+- A API dorme depois de 15 minutos sem visitas e leva cerca de 1 minuto para acordar. Nesse tempo, o
+  site mostra que as vagas não carregaram ou que estão sendo atualizadas.
+- Cada vez que acorda, a API busca as vagas no Jooble de novo, porque elas ficam na memória.
+- Com repositório público, o Render não publica sozinho a cada push: use **Manual Deploy** no painel.
 
 ## Testes
 
