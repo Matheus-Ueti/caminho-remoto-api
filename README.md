@@ -79,10 +79,18 @@ As de `/perfil/foto` precisam de login (401 para quem não está logado).
 
 As vagas vêm do **Jooble Brasil** (`br.jooble.org`), um site que junta vagas de vários outros.
 
-- **Quando busca:** ao subir a API e depois a cada 6 horas.
+- **Quando busca:** a cada **uma semana e meia** (10 dias e 12 horas), ou ao subir se ainda não houver vagas
+  guardadas. Enquanto fica acordada, a API confere de hora em hora se o prazo já passou.
 - **O que busca:** "home office" e "trabalho remoto", 5 páginas de 30 vagas cada. As repetidas saem, e ficam
   cerca de **200 vagas**.
-- **Onde guarda:** **na memória**. Somem ao reiniciar e voltam na próxima busca. Se o Jooble falhar, ficam as anteriores.
+- **Onde guarda:** na memória e **no banco** (tabelas `api.vaga` e `api.busca_de_vagas`). Ao subir ou acordar,
+  a API usa as guardadas, sem chamar o Jooble, que tem **limite de pedidos por dia**. Em 06/12/2026, com as
+  vagas só na memória, cada deploy e cada vez que a API acordava no Render faziam uma busca nova, e a
+  chave estourou o limite (`429 Daily request limit exceeded`).
+- **Se o Jooble falhar:** ficam as vagas anteriores, e a API tenta de novo na conferência seguinte. Sem a
+  chave, as guardadas também ficam. Com o banco fora do ar, as vagas funcionam só na memória.
+- **A chave fora do log:** o endereço do Jooble leva a chave no fim, então as mensagens de erro trocam a chave
+  por `[chave]`.
 - **Empresa não informada:** aparece esse texto quando o Jooble não traz a empresa.
 - **Candidatura:** acontece no site original da vaga (campo `link`).
 
@@ -90,12 +98,13 @@ Como configurar:
 
 - **Chave:** precisa ser do Jooble **Brasil**. A chave do `jooble.org` (global) só traz vagas dos EUA.
   Peça em https://br.jooble.org/api/about e rode uma vez `setx JOOBLE_API_KEY "sua-chave"`, depois reabra o terminal.
-- **Sem a chave:** a API sobe normalmente e `/vagas` devolve uma lista vazia.
+- **Sem a chave:** a API sobe normalmente, e `/vagas` devolve as vagas guardadas no banco desta máquina (ou
+  uma lista vazia, se nunca houve busca).
 - **Ajustes:** palavras buscadas, local, número de páginas e intervalo ficam no `application.properties`.
 - **Avast:** se o log mostrar `PKIX path building failed`, suba a API assim:
   `./mvnw spring-boot:run -Dspring-boot.run.jvmArguments="-Djavax.net.ssl.trustStoreType=Windows-ROOT"`
 
-## Foto de perfil (banco de dados)
+## Banco de dados (foto de perfil e vagas guardadas)
 
 - **Nesta máquina:** um banco **H2** guardado na pasta `dados/` (fora do Git), criado sozinho ao subir a API.
   Não precisa instalar nada.
@@ -104,7 +113,8 @@ Como configurar:
   (`application-postgres.properties`) e as variáveis `BANCO_*`, que o `render.yaml` traz do próprio banco.
   As tabelas da API ficam numa área separada (o schema `api`), longe das tabelas do Keycloak.
 - **Tabelas:** `src/main/resources/banco/tabelas.sql`, rodado pela `PreparacaoDoBanco` a cada partida (só cria o
-  que falta). Se o banco estiver fora do ar, a API sobe do mesmo jeito: as vagas funcionam e só a foto falha.
+  que falta). Se o banco estiver fora do ar, a API sobe do mesmo jeito: as vagas funcionam (só na memória) e só a
+  foto falha.
 - **A foto:** uma por pessoa, ligada ao `id` do Keycloak (o mesmo de `/auth/eu`), que vem da sessão e nunca
   do endereço. A API aceita JPG ou PNG de até 2 MB e confere o formato pelos primeiros bytes do arquivo.
   O site reduz a foto antes de enviar (640 px, JPG, cerca de 100 KB).
@@ -123,7 +133,8 @@ src/main/java/br/com/caminhoremoto/api/
     dto/UsuarioResponse.java        O que a API devolve sobre quem está logado
   vagas/
     VagasController.java            Rotas /vagas e /vagas/{id}
-    CatalogoDeVagas.java            Guarda as vagas na memória e atualiza a cada 6 horas
+    CatalogoDeVagas.java            As vagas do site; busca no Jooble só a cada semana e meia
+    VagasGuardadas.java             Lê e grava as vagas no banco (api.vaga e api.busca_de_vagas)
     Vaga.java                       Formato da vaga devolvida ao site
     jooble/ClienteJooble.java       Busca as vagas no Jooble Brasil
   perfil/
@@ -152,7 +163,8 @@ render.yaml                         Banco, Keycloak e API no Render (veja "Hospe
 | `...registration.keycloak.redirect-uri`  | Para onde o Keycloak devolve a pessoa (variável `ENDERECO_DE_RETORNO_DO_LOGIN`)  |
 | `server.servlet.session.cookie.secure`   | Cookie da sessão só em HTTPS (variável `COOKIE_SO_EM_HTTPS`, `true` no Render)   |
 | `...registration.keycloak.client-secret` | Segredo da API no Keycloak. Em produção, use a variável `KEYCLOAK_CLIENT_SECRET` |
-| `vagas.intervalo-de-atualizacao`         | De quanto em quanto tempo busca vagas novas (`PT6H` = 6 horas)                   |
+| `vagas.intervalo-de-atualizacao`         | De quanto em quanto tempo busca vagas novas no Jooble (`P10DT12H` = uma semana e meia) |
+| `vagas.intervalo-de-conferencia`         | Com a API acordada, de quanto em quanto tempo confere se o prazo acima passou (`PT1H`) |
 | `jooble.endereco`                        | Endereço da API do Jooble Brasil                                                 |
 | `jooble.chave`                           | Chave do Jooble, lida da variável `JOOBLE_API_KEY`                               |
 | `jooble.palavras-chave`                  | Palavras buscadas, separadas por vírgula                                         |
@@ -225,12 +237,13 @@ As variáveis `NEXT_PUBLIC_` entram no site na hora do build: depois de mudar, p
 
 - A API e o Keycloak dormem depois de 15 minutos sem visitas. A API leva cerca de 1 minuto para
   acordar, e o Keycloak também. Nesse tempo, as vagas podem não carregar e o login demora.
-- Cada vez que acorda, a API busca as vagas no Jooble de novo, porque elas ficam na memória. As sessões
-  também ficam na memória: quando a API dorme, quem estava logado precisa entrar de novo (a conta
+- Ao acordar, a API usa as vagas guardadas no banco (só busca no Jooble a cada semana e meia). As sessões
+  ficam na memória: quando a API dorme, quem estava logado precisa entrar de novo (a conta
   continua no Keycloak).
 - **O Postgres gratuito do Render vence 30 dias depois de criado** (e é apagado 14 dias depois disso,
-  com as contas e as fotos de perfil). Antes do vencimento, troque para um plano pago ou para outro banco
-  Postgres. Se o banco sumir, a API continua subindo e mostrando as vagas; só a foto deixa de funcionar.
+  com as contas, as fotos de perfil e as vagas guardadas). Antes do vencimento, troque para um plano pago ou
+  para outro banco Postgres. Se o banco sumir, a API continua subindo e mostrando as vagas (de novo buscadas a
+  cada partida, só na memória); só a foto deixa de funcionar.
 - A API e o Keycloak publicam sozinhos a cada push na `main`. Cada publicação reinicia o serviço, e
   quem estiver no meio do login nesse momento cai de volta no início (a sessão e o código do login
   ficam na memória). Para publicar sem push (por exemplo, depois de mudar o tema no front), use
@@ -245,7 +258,8 @@ As variáveis `NEXT_PUBLIC_` entram no site na hora do build: depois de mudar, p
 ```
 
 Os testes não precisam do Keycloak, de internet nem de banco instalado: eles simulam a pessoa logada, trocam o
-Jooble por um falso e usam um H2 na memória.
+Jooble por um falso e usam um H2 na memória. Eles nunca chamam o Jooble de verdade (`jooble.chave` vazia nos
+testes), para não gastar o limite diário da chave.
 
-**Decisão em aberto:** o banco de dados definitivo. Hoje as vagas ficam na memória, as contas no Keycloak e as
-fotos de perfil no Postgres gratuito do Render (o mesmo do Keycloak).
+**Decisão em aberto:** o banco de dados definitivo. Hoje as contas ficam no Keycloak, e as fotos de perfil e as
+vagas guardadas no Postgres gratuito do Render (o mesmo do Keycloak).

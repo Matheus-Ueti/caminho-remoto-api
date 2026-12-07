@@ -6,12 +6,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import br.com.caminhoremoto.api.vagas.jooble.ClienteJooble;
+import java.time.OffsetDateTime;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -25,16 +27,22 @@ class VagasControllerTest {
     @Autowired
     private CatalogoDeVagas catalogoDeVagas;
 
+    @Autowired
+    private JdbcClient banco;
+
     // Jooble falso, para o teste rodar sem internet.
     @MockitoBean
     private ClienteJooble clienteJooble;
 
     @BeforeEach
     void prepararVagas() {
+        // Sem vagas guardadas de outros testes: o catálogo busca as deste no Jooble falso.
+        banco.sql("DELETE FROM api.vaga").update();
+        banco.sql("DELETE FROM api.busca_de_vagas").update();
         when(clienteJooble.buscarVagas()).thenReturn(List.of(
                 new Vaga("jooble-1", "Atendente de Suporte", "Empresa A", "Brasil", "", "", "", ""),
                 new Vaga("jooble-2", "Vendedor Online", "Empresa B", "Brasil", "", "", "", "")));
-        catalogoDeVagas.atualizarVagas();
+        catalogoDeVagas.atualizarSePreciso(OffsetDateTime.now());
     }
 
     @Test

@@ -38,8 +38,10 @@ Fontes descartadas:
 Como funciona:
 
 - Busca "home office" e "trabalho remoto", 5 páginas de cada, sem repetidas: cerca de 200 vagas reais.
-- Atualiza ao subir e a cada 6 horas, e guarda em memória.
-- Se o Jooble falhar, mantém as vagas anteriores.
+- Busca no Jooble a cada uma semana e meia (desde 06/12/2026; antes, a cada 6 horas). As vagas ficam guardadas no banco: ao subir ou acordar no Render, a API usa as guardadas.
+- Por quê: o Jooble tem limite de pedidos por dia. Com as vagas só na memória, cada deploy e cada vez que a API acordava faziam uma busca nova, e em 06/12/2026 a chave estourou o limite (`429 Daily request limit exceeded`); o site ficou sem vagas até o limite voltar.
+- Se o Jooble falhar, mantém as vagas anteriores e tenta de novo depois (a API confere de hora em hora enquanto está acordada).
+- As mensagens de erro do Jooble não mostram a chave (ela vai no endereço do pedido).
 - Vaga sem empresa aparece como "Empresa não informada".
 
 ### Foto de perfil (06/12/2026)
@@ -48,7 +50,7 @@ Como funciona:
 - Fica no banco, na tabela `api.foto_de_perfil` (uma por pessoa, ligada ao `id` do Keycloak).
 - Aceita JPG ou PNG de até 2 MB, conferido pelos primeiros bytes. O site reduz a foto antes de enviar (640 px, cerca de 100 KB).
 - Nesta máquina e nos testes, o banco é o H2 (sem instalar nada). No Render, é o Postgres que já existia para o Keycloak, numa área separada (`api`), escolhido pelo dono.
-- Se o banco estiver fora do ar, a API sobe do mesmo jeito: as vagas continuam e só a foto falha.
+- Se o banco estiver fora do ar, a API sobe do mesmo jeito: as vagas continuam (só na memória) e só a foto falha.
 
 ### Rotas públicas
 
@@ -99,14 +101,14 @@ O banco da foto de perfil (H2) é criado sozinho na pasta `dados/`. Testes: `./m
 
 ## 6. Limitações atuais
 
-- As vagas ficam em memória: ao reiniciar a API, são buscadas de novo.
+- As vagas guardadas podem ter até uma semana e meia: algum anúncio pode ter fechado antes da próxima busca.
 - As vagas do Jooble não trazem competências, então a ligação entre vaga e curso ainda não existe de verdade.
 - O programa de afiliados ainda não está na API: hoje ele vive no front, com dados em memória.
 - Não há pagamento real nem saque.
 - No plano gratuito do Render, a API e o Keycloak dormem depois de 15 minutos sem visitas e levam cerca de 1 minuto para acordar. Nesse tempo, o site publicado não mostra as vagas e o login demora.
 - As sessões de login ficam na memória da API: quando ela dorme ou é publicada de novo, quem estava logado precisa entrar outra vez.
 - O banco do Keycloak e da API é o Postgres gratuito do Render, que vence em 05/01/2027 e é apagado 14 dias depois, com as contas e as fotos de perfil.
-- A foto de perfil ainda não foi testada com um Postgres de verdade (só com o H2): o primeiro teste é o do Render, depois do merge.
+- No Render, a API conectou no Postgres em 06/12/2026, sem avisos, mas ninguém enviou uma foto lá ainda. As vagas guardadas foram testadas com o H2.
 
 ## 7. Decisões em aberto
 
@@ -130,7 +132,7 @@ O banco da foto de perfil (H2) é criado sozinho na pasta `dados/`. Testes: `./m
 
 ## 9. Próximos passos sugeridos
 
-1. Juntar o PR da branch `foto-de-perfil` e conferir, no log do Render, que a API preparou o banco (sem o aviso "Não foi possível preparar o banco de dados").
+1. Juntar o PR da branch `vagas-guardadas`. Quando o limite do Jooble voltar, conferir no log do Render "Vagas atualizadas" e, depois que a API dormir e acordar, "Vagas guardadas no banco" (sem nova busca).
 2. Decidir onde guardar os dados dos afiliados e como identificá-los.
 3. Levar o programa de afiliados do front para a API.
 4. Escolher o banco de dados definitivo.

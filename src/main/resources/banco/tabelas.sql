@@ -10,3 +10,24 @@ CREATE TABLE IF NOT EXISTS api.foto_de_perfil (
     conteudo BYTEA NOT NULL,
     atualizada_em TIMESTAMP WITH TIME ZONE NOT NULL
 );
+
+-- As vagas do Jooble guardadas, para a API não buscar tudo de novo cada vez que acorda no Render
+-- (o Jooble tem limite de pedidos por dia). Só são trocadas quando passa o intervalo de atualização.
+CREATE TABLE IF NOT EXISTS api.vaga (
+    id VARCHAR(200) PRIMARY KEY,
+    -- A ordem em que o Jooble devolveu as vagas, mantida na lista.
+    posicao INTEGER NOT NULL,
+    titulo VARCHAR,
+    empresa VARCHAR,
+    localizacao VARCHAR,
+    salario VARCHAR,
+    resumo VARCHAR,
+    link VARCHAR,
+    atualizada_em VARCHAR
+);
+
+-- Quando as vagas guardadas foram buscadas (uma linha por fonte; hoje, só "jooble").
+CREATE TABLE IF NOT EXISTS api.busca_de_vagas (
+    fonte VARCHAR(30) PRIMARY KEY,
+    feita_em TIMESTAMP WITH TIME ZONE NOT NULL
+);
