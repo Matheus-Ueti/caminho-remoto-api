@@ -4,7 +4,7 @@ import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.scheduling.annotation.EnableScheduling;
 
-// O agendamento atualiza as vagas de tempos em tempos (veja CatalogoDeVagas).
+// O agendamento confere de tempos em tempos se já é hora de buscar vagas novas (veja CatalogoDeVagas).
 @EnableScheduling
 @SpringBootApplication
 public class CaminhoRemotoApiApplication {

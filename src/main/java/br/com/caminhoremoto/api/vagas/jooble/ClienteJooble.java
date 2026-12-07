@@ -9,6 +9,7 @@ import java.util.Map;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
 
 /** Busca vagas no Jooble, um site que junta vagas de vários outros. Uma busca por palavra-chave. */
 @Component
@@ -37,15 +38,20 @@ public class ClienteJooble {
         if (chave.isBlank()) {
             return List.of();
         }
-        for (String palavraChave : palavrasChave) {
-            for (int pagina = 1; pagina <= paginas; pagina++) {
-                Resposta resposta = restClient.post()
-                        .uri(endereco + chave)
-                        .body(new Pedido(palavraChave, local, pagina))
-                        .retrieve()
-                        .body(Resposta.class);
-                resposta.jobs().forEach(vaga -> vagas.putIfAbsent(vaga.id(), converter(vaga)));
+        try {
+            for (String palavraChave : palavrasChave) {
+                for (int pagina = 1; pagina <= paginas; pagina++) {
+                    Resposta resposta = restClient.post()
+                            .uri(endereco + chave)
+                            .body(new Pedido(palavraChave, local, pagina))
+                            .retrieve()
+                            .body(Resposta.class);
+                    resposta.jobs().forEach(vaga -> vagas.putIfAbsent(vaga.id(), converter(vaga)));
+                }
             }
+        } catch (RestClientException erro) {
+            // A mensagem de erro pode trazer o endereço chamado, que tem a chave no fim: ela não vai para o log.
+            throw new IllegalStateException(String.valueOf(erro.getMessage()).replace(chave, "[chave]"));
         }
         return new ArrayList<>(vagas.values());
     }
