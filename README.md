@@ -4,14 +4,15 @@ Backend do Caminho Remoto, em Java 21 e Spring Boot 4. Cuida de três coisas:
 
 - **Autenticação:** feita pelo **Keycloak** (um servidor de login pronto). A API faz a ponte entre o site e o Keycloak.
 - **Vagas home office:** busca vagas do Brasil no **Jooble** e entrega ao site.
-- **Foto de perfil:** guarda a foto de cada pessoa num banco de dados (H2 nesta máquina, Postgres no Render).
+- **Foto de perfil:** guarda a foto de cada pessoa num banco de dados (PostgreSQL nesta máquina e no Render).
 
 ## O que precisa estar rodando
 
 | Serviço  | Porta | Pasta                                 | Como subir                      |
 | -------- | ----- | ------------------------------------- | ------------------------------- |
+| PostgreSQL | 5432 | `../postgres` (fora dos repositórios) | ligado sozinho pelos dois scripts abaixo |
 | Keycloak | 8180  | `../keycloak` (fora dos repositórios) | `keycloak\iniciar-keycloak.cmd` |
-| API      | 8080  | esta pasta                            | `./mvnw spring-boot:run`        |
+| API      | 8080  | esta pasta                            | `iniciar-api.cmd` (ou `./mvnw spring-boot:run`) |
 | Site     | 3000  | `../projetosClaudio/caminho-remoto`   | `npm run dev`                   |
 
 Suba nessa ordem, cada um num terminal. Depois abra **http://localhost:3000**.
@@ -29,6 +30,10 @@ A API não tem páginas: se você abrir `http://localhost:8080` direto, ela resp
 4. **Antivírus com inspeção de HTTPS (ex.: Avast):** se o Maven der erro `PKIX path building failed`,
    rode uma vez `setx MAVEN_OPTS "-Djavax.net.ssl.trustStoreType=Windows-ROOT"` e reabra o terminal.
    Isso faz o Java usar os certificados do Windows.
+5. **PostgreSQL 17:** baixe o zip para Windows em www.enterprisedb.com/download-postgresql-binaries, extraia
+   numa pasta chamada `postgres`, ao lado desta (para ficar `ProjetoClaudio/postgres/pgsql/bin/postgres.exe`), e
+   rode uma vez `postgres\preparar-postgres.cmd`. Não precisa ser administrador. Sem ele, o Keycloak e a API usam
+   o H2 de cada um. Detalhes em [Banco desta máquina](#banco-desta-máquina-postgresql).
 
 O Keycloak é um programa pronto, feito com outra tecnologia por dentro (Quarkus). Nós não mexemos no
 código dele: só o configuramos pelo arquivo `keycloak/realm-caminho-remoto.json`.
@@ -46,7 +51,8 @@ código dele: só o configuramos pelo arquivo `keycloak/realm-caminho-remoto.jso
   - as telas de login com o tema `caminho-remoto`, do site.
 - O realm só é importado quando ainda não existe. Num Keycloak que já tinha o realm, escolha o tema no
   console: realm `caminho-remoto` › **Realm settings** › **Themes** › **Login theme**.
-- As contas criadas ficam salvas no Keycloak, mesmo depois de reiniciar.
+- As contas criadas ficam salvas no banco do Keycloak, mesmo depois de reiniciar: o PostgreSQL desta máquina,
+  quando preparado, ou o H2 do próprio Keycloak (`../keycloak/data/h2`).
 - Para ver as contas: entre no console, troque o realm para `caminho-remoto` e abra **Users**.
 
 ## Como o login funciona
@@ -106,8 +112,8 @@ Como configurar:
 
 ## Banco de dados (foto de perfil e vagas guardadas)
 
-- **Nesta máquina:** um banco **H2** guardado na pasta `dados/` (fora do Git), criado sozinho ao subir a API.
-  Não precisa instalar nada.
+- **Nesta máquina:** o **PostgreSQL** desta máquina, com o perfil `postgres`, que o `iniciar-api.cmd` liga (veja
+  a seção abaixo). Sem ele preparado, um banco **H2** guardado na pasta `dados/` (fora do Git), criado sozinho.
 - **Nos testes:** um H2 só na memória (`src/test/resources/config/application.properties`).
 - **No Render:** o **Postgres** do Render, o mesmo banco do Keycloak, com o perfil `postgres` do Spring
   (`application-postgres.properties`) e as variáveis `BANCO_*`, que o `render.yaml` traz do próprio banco.
@@ -118,6 +124,33 @@ Como configurar:
 - **A foto:** uma por pessoa, ligada ao `id` do Keycloak (o mesmo de `/auth/eu`), que vem da sessão e nunca
   do endereço. A API aceita JPG ou PNG de até 2 MB e confere o formato pelos primeiros bytes do arquivo.
   O site reduz a foto antes de enviar (640 px, JPG, cerca de 100 KB).
+
+## Banco desta máquina (PostgreSQL)
+
+Desde 07/12/2026, o Keycloak e a API desta máquina guardam tudo num **PostgreSQL 17** portátil, como no Render:
+as contas e as senhas (Keycloak), as fotos de perfil e as vagas guardadas (API). Os nomes são os mesmos do Render:
+banco `keycloak` e usuário `keycloak`, com as tabelas do Keycloak na área `public` e as da API na área `api`.
+
+| O quê             | Onde                                                                         |
+| ----------------- | ---------------------------------------------------------------------------- |
+| Programa          | `../postgres/pgsql` (PostgreSQL 17 e pgAdmin 4, do zip da EDB)               |
+| Dados e log       | `../postgres/dados` e `../postgres/log/postgres.log`                         |
+| Usuários e senhas | `../postgres/acesso.txt`, fora do Git (não compartilhe)                      |
+| Endereço          | `localhost`, porta 5432. Só aceita conexões deste computador, sempre com senha |
+
+- **`postgres\preparar-postgres.cmd`** (uma vez): sorteia as senhas, cria o banco, o usuário `keycloak` e o banco
+  `keycloak` (`postgres/criar-banco.sql`), grava o `acesso.txt` e o pgpass do Windows
+  (`%APPDATA%\postgresql\pgpass.conf`) e cadastra o servidor "Caminho Remoto (local)" no pgAdmin.
+- **`postgres\iniciar-postgres.cmd`** e **`postgres\parar-postgres.cmd`**: ligam e desligam o banco. Ele roda numa
+  janela escondida, então não desliga quando o terminal do Keycloak fecha ou recebe Ctrl+C. O
+  `keycloak\iniciar-keycloak.cmd` e o `iniciar-api.cmd` ligam o banco sozinhos.
+- **`postgres\abrir-pgadmin.cmd`**: liga o banco e abre o pgAdmin, que entra sem pedir senha. O usuário `postgres` é
+  o administrador do banco.
+- **Logins e senhas das pessoas:** pelo console do Keycloak (realm `caminho-remoto` › **Users**), e não direto no
+  banco: o Keycloak guarda só o hash da senha. No pgAdmin dá para ver as contas (tabela `user_entity`).
+- **Senha de um usuário do banco:** troque no pgAdmin (**Login/Group Roles**) e depois no `acesso.txt` e no pgpass.
+
+Este banco só existe nesta máquina: o site publicado continua com o Postgres do Render.
 
 ## Estrutura
 
@@ -147,10 +180,18 @@ src/main/resources/
   banco/tabelas.sql                 Tabelas da API
 keycloak/
   realm-caminho-remoto.json         Configuração do Keycloak para este projeto
-  iniciar-keycloak.cmd              Sobe o Keycloak na porta 8180
+  iniciar-keycloak.cmd              Sobe o Keycloak na porta 8180 (com o PostgreSQL local quando preparado)
   Dockerfile                        Imagem do Keycloak para o Render, com o tema e o realm
   iniciar-no-render.sh              Liga o Keycloak com o endereço e a porta do Render
 render.yaml                         Banco, Keycloak e API no Render (veja "Hospedagem")
+iniciar-api.cmd                     Sobe a API nesta máquina, com o PostgreSQL local quando preparado
+postgres/
+  preparar-postgres.cmd             Prepara o PostgreSQL desta máquina (uma vez)
+  iniciar-postgres.cmd              Liga o banco, em segundo plano
+  parar-postgres.cmd                Desliga o banco
+  abrir-pgadmin.cmd                 Liga o banco e abre o pgAdmin
+  ler-acesso.cmd                    Lê ../postgres/acesso.txt (usado pelos outros scripts)
+  criar-banco.sql                   Usuário e banco "keycloak", como no Render
 ```
 
 ## Configurações (`application.properties`)
